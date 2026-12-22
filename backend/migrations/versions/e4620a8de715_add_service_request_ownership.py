@@ -43,10 +43,12 @@ def _has_index(table: str, name: str) -> bool:
     )
 
 
-def _has_foreign_key(table: str, name: str) -> bool:
+def _has_user_foreign_key() -> bool:
     return any(
-        item.get("name") == name
-        for item in _inspector().get_foreign_keys(table)
+        item.get("constrained_columns") == ["user_id"]
+        and item.get("referred_table") == "users"
+        and item.get("referred_columns") == ["id"]
+        for item in _inspector().get_foreign_keys("service_requests")
     )
 
 
@@ -98,10 +100,7 @@ def upgrade() -> None:
                 sa.Column("user_id", sa.Uuid(), nullable=True),
             )
 
-        if not _has_foreign_key(
-            "service_requests",
-            "fk_service_requests_user_id_users",
-        ):
+        if not _has_user_foreign_key():
             op.create_foreign_key(
                 "fk_service_requests_user_id_users",
                 "service_requests",
@@ -120,18 +119,15 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Do not drop the service_requests table here: it may pre-date this
-    # migration in databases where it was created by the application.
+    # Keep the base service_requests table intact; this revision owns only
+    # the optional user relationship and its index.
     if _has_index("service_requests", "ix_service_requests_user_id"):
         op.drop_index(
             "ix_service_requests_user_id",
             table_name="service_requests",
         )
 
-    if _has_foreign_key(
-        "service_requests",
-        "fk_service_requests_user_id_users",
-    ):
+    if _has_user_foreign_key():
         op.drop_constraint(
             "fk_service_requests_user_id_users",
             "service_requests",
