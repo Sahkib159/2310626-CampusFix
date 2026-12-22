@@ -23,7 +23,11 @@ depends_on: Union[str, Sequence[str], None] = None
 def upgrade() -> None:
     """Create authentication tables."""
 
-    op.create_table(
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+
+    if not inspector.has_table("users"):
+        op.create_table(
         "users",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column(
@@ -59,14 +63,14 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
     )
 
-    op.create_index(
-        op.f("ix_users_email"),
-        "users",
-        ["email"],
-        unique=True,
-    )
+    inspector = sa.inspect(bind)
+    if inspector.has_table("users") and "email" in {c["name"] for c in inspector.get_columns("users")}:
+        if not any(i["name"] == "ix_users_email" for i in inspector.get_indexes("users")):
+            op.create_index(op.f("ix_users_email"), "users", ["email"], unique=True)
 
-    op.create_table(
+    inspector = sa.inspect(bind)
+    if not inspector.has_table("refresh_sessions"):
+        op.create_table(
         "refresh_sessions",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("user_id", sa.Uuid(), nullable=False),
@@ -99,26 +103,14 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
     )
 
-    op.create_index(
-        op.f("ix_refresh_sessions_family_id"),
-        "refresh_sessions",
-        ["family_id"],
-        unique=False,
-    )
-
-    op.create_index(
-        op.f("ix_refresh_sessions_token_hash"),
-        "refresh_sessions",
-        ["token_hash"],
-        unique=True,
-    )
-
-    op.create_index(
-        op.f("ix_refresh_sessions_user_id"),
-        "refresh_sessions",
-        ["user_id"],
-        unique=False,
-    )
+    inspector = sa.inspect(bind)
+    if inspector.has_table("refresh_sessions"):
+        columns = {c["name"] for c in inspector.get_columns("refresh_sessions")}
+        indexes = {i["name"] for i in inspector.get_indexes("refresh_sessions")}
+        for column, unique in (("family_id", False), ("token_hash", True), ("user_id", False)):
+            name = op.f(f"ix_refresh_sessions_{column}")
+            if column in columns and name not in indexes:
+                op.create_index(name, "refresh_sessions", [column], unique=unique)
 
 
 def downgrade() -> None:
