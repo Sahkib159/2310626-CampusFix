@@ -18,44 +18,24 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    # Add ban status. Existing users receive False.
-    op.add_column(
-        "users",
-        sa.Column(
-            "is_banned",
-            sa.Boolean(),
-            nullable=False,
-            server_default=sa.text("false"),
-        ),
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    if not inspector.has_table("users"):
+        raise RuntimeError("Cannot add user ban fields: users table is missing")
+    columns = {c["name"] for c in inspector.get_columns("users")}
+    additions = (
+        ("is_banned", sa.Boolean(), False, sa.text("false")),
+        ("ban_reason", sa.String(length=500), True, None),
+        ("banned_at", sa.DateTime(timezone=True), True, None),
+        ("banned_by", sa.Uuid(), True, None),
     )
-
-    op.add_column(
-        "users",
-        sa.Column("ban_reason", sa.String(length=500), nullable=True),
-    )
-
-    op.add_column(
-        "users",
-        sa.Column(
-            "banned_at",
-            sa.DateTime(timezone=True),
-            nullable=True,
-        ),
-    )
-
-    op.add_column(
-        "users",
-        sa.Column("banned_by", sa.Uuid(), nullable=True),
-    )
-
-    op.create_foreign_key(
-        "fk_users_banned_by_users",
-        "users",
-        "users",
-        ["banned_by"],
-        ["id"],
-        ondelete="SET NULL",
-    )
+    for name, column_type, nullable, default in additions:
+        if name not in columns:
+            op.add_column("users", sa.Column(name, column_type, nullable=nullable, server_default=default))
+    inspector = sa.inspect(bind)
+    has_fk = any(fk["constrained_columns"] == ["banned_by"] and fk["referred_table"] == "users" and fk["referred_columns"] == ["id"] for fk in inspector.get_foreign_keys("users"))
+    if not has_fk and "banned_by" in {c["name"] for c in inspector.get_columns("users")}:
+        op.create_foreign_key("fk_users_banned_by_users", "users", "users", ["banned_by"], ["id"], ondelete="SET NULL")
 
 
 def downgrade() -> None:
