@@ -19,6 +19,7 @@ from app.models.user import User
 from app.models.refresh_session import RefreshSession
 from app.models.login_attempt import LoginAttempt
 from app.models.group import Group, GroupMember
+from app.models.audit_log import AuditLog
 
 config = context.config
 
