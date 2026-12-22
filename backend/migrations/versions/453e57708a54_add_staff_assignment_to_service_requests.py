@@ -35,10 +35,12 @@ def _has_index(table: str, name: str) -> bool:
     )
 
 
-def _has_foreign_key(table: str, name: str) -> bool:
+def _has_assignment_foreign_key() -> bool:
     return any(
-        item.get("name") == name
-        for item in _inspector().get_foreign_keys(table)
+        item.get("constrained_columns") == ["assigned_to"]
+        and item.get("referred_table") == "users"
+        and item.get("referred_columns") == ["id"]
+        for item in _inspector().get_foreign_keys("service_requests")
     )
 
 
@@ -60,10 +62,7 @@ def upgrade() -> None:
             unique=False,
         )
 
-    if not _has_foreign_key(
-        "service_requests",
-        "fk_service_requests_assigned_to_users",
-    ):
+    if not _has_assignment_foreign_key():
         op.create_foreign_key(
             "fk_service_requests_assigned_to_users",
             "service_requests",
@@ -74,10 +73,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    if _has_foreign_key(
-        "service_requests",
-        "fk_service_requests_assigned_to_users",
-    ):
+    if _has_assignment_foreign_key():
         op.drop_constraint(
             "fk_service_requests_assigned_to_users",
             "service_requests",
