@@ -119,20 +119,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Keep the base service_requests table intact; this revision owns only
-    # the optional user relationship and its index.
-    if _has_index("service_requests", "ix_service_requests_user_id"):
-        op.drop_index(
-            "ix_service_requests_user_id",
-            table_name="service_requests",
-        )
-
-    if _has_user_foreign_key():
-        op.drop_constraint(
-            "fk_service_requests_user_id_users",
-            "service_requests",
-            type_="foreignkey",
-        )
-
-    if _has_column("service_requests", "user_id"):
-        op.drop_column("service_requests", "user_id")
+    # Bootstrap-aware schema may predate Alembic. Preserve existing data and
+    # columns rather than guessing which objects this revision created.
+    pass
