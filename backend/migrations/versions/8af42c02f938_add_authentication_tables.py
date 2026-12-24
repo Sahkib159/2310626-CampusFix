@@ -114,28 +114,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Remove authentication tables."""
-
-    op.drop_index(
-        op.f("ix_refresh_sessions_user_id"),
-        table_name="refresh_sessions",
-    )
-
-    op.drop_index(
-        op.f("ix_refresh_sessions_token_hash"),
-        table_name="refresh_sessions",
-    )
-
-    op.drop_index(
-        op.f("ix_refresh_sessions_family_id"),
-        table_name="refresh_sessions",
-    )
-
-    op.drop_table("refresh_sessions")
-
-    op.drop_index(
-        op.f("ix_users_email"),
-        table_name="users",
-    )
-
-    op.drop_table("users")
+    # Bootstrap-aware schema may predate Alembic. Preserve existing data and
+    # columns rather than guessing which objects this revision created.
+    pass
