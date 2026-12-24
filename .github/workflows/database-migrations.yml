@@ -1,0 +1,135 @@
+name: Database migrations
+
+on:
+  pull_request:
+    paths:
+      - "backend/**"
+      - ".github/workflows/database-migrations.yml"
+  push:
+    branches:
+      - main
+      - "fix/**"
+    paths:
+      - "backend/**"
+      - ".github/workflows/database-migrations.yml"
+
+jobs:
+  postgres-migrations:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: campusfix_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d campusfix_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/campusfix_ci
+      PGPASSWORD: postgres
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Compile backend and migration modules
+        run: python -m compileall -q app migrations
+
+      - name: Upgrade a clean PostgreSQL database
+        run: alembic upgrade head
+
+      - name: Verify clean database is already at head
+        run: alembic upgrade head
+
+      - name: Create a second database with the application's SQLModel schema
+        run: |
+          createdb -h localhost -U postgres campusfix_existing_ci
+          DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/campusfix_existing_ci python - <<'PY'
+          from sqlmodel import Session, SQLModel
+          from database import engine
+          from app.models.user import User
+          from app.models.refresh_session import RefreshSession
+          from app.models.login_attempt import LoginAttempt
+          from app.models.group import Group, GroupMember
+          from app.models.audit_log import AuditLog
+          from app.models.service_request import ServiceRequest
+
+          SQLModel.metadata.create_all(engine)
+
+          with Session(engine) as session:
+              user = User(
+                  email="migration-check@example.invalid",
+                  name="Migration Check",
+                  password_hash="not-a-real-password-hash",
+                  role="STUDENT",
+              )
+              session.add(user)
+              session.commit()
+              session.refresh(user)
+
+              request = ServiceRequest(
+                  user_id=user.id,
+                  title="Migration preservation check",
+                  description="Disposable CI fixture",
+                  category="General",
+              )
+              session.add(request)
+              session.commit()
+          PY
+
+      - name: Upgrade the pre-created schema without losing records
+        env:
+          DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/campusfix_existing_ci
+        run: |
+          alembic upgrade head
+          python - <<'PY'
+          from sqlalchemy import create_engine, text
+          from database import DATABASE_URL
+
+          engine = create_engine(DATABASE_URL)
+          with engine.connect() as connection:
+              users = connection.execute(
+                  text("SELECT count(*) FROM users WHERE email = 'migration-check@example.invalid'")
+              ).scalar_one()
+              requests = connection.execute(
+                  text("SELECT count(*) FROM service_requests WHERE title = 'Migration preservation check'")
+              ).scalar_one()
+              assert users == 1, f"Expected one preserved user, found {users}"
+              assert requests == 1, f"Expected one preserved service request, found {requests}"
+
+              required_columns = {
+                  "users": {"token_version", "is_active", "is_banned", "ban_reason", "banned_at", "banned_by"},
+                  "service_requests": {"user_id", "assigned_to", "group_id"},
+              }
+              for table, expected in required_columns.items():
+                  actual = {
+                      row[0]
+                      for row in connection.execute(
+                          text(
+                              "SELECT column_name FROM information_schema.columns "
+                              "WHERE table_schema = 'public' AND table_name = :table"
+                          ),
+                          {"table": table},
+                      )
+                  }
+                  missing = expected - actual
+                  assert not missing, f"{table} is missing columns: {sorted(missing)}"
+          PY
