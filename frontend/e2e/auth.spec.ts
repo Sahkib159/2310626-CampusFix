@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test"
 
 test.beforeEach(async ({ page }) => {
-  // The browser suite is intentionally isolated from real accounts and data.
+  // Keep this suite isolated from real accounts and application data.
   await page.route("**/api/auth/refresh", async (route) => {
     await route.fulfill({
       status: 401,
@@ -17,7 +17,7 @@ test("shows the sign-in page and links to account creation", async ({ page }) =>
   await expect(page).toHaveTitle(/CampusFix/)
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible()
   await expect(page.getByLabel("Email address")).toBeVisible()
-  await expect(page.getByLabel("Password", { exact: true })).toBeVisible()
+  await expect(page.getByPlaceholder("Enter your password")).toBeVisible()
   await expect(page.getByRole("link", { name: /Create a new account/ })).toHaveAttribute(
     "href",
     "/signup",
@@ -46,7 +46,7 @@ test("displays a useful message when the login API rejects credentials", async (
 
   await page.goto("/login")
   await page.getByLabel("Email address").fill("student@example.com")
-  await page.getByLabel("Password", { exact: true }).fill("incorrect-password")
+  await page.getByPlaceholder("Enter your password").fill("incorrect-password")
   await page.getByRole("button", { name: /Sign in/ }).click()
 
   await expect(page.getByText("Invalid email or password")).toBeVisible()
@@ -63,7 +63,7 @@ test("blocks signup when the password confirmation does not match", async ({ pag
   await page.goto("/signup")
   await page.getByLabel("Full name").fill("CampusFix Test Student")
   await page.getByLabel("Email address").fill("student@example.com")
-  await page.getByLabel("Password", { exact: true }).fill("valid-password-123")
+  await page.getByPlaceholder("At least 8 characters").fill("valid-password-123")
   await page.getByLabel("Confirm password").fill("different-password-456")
   await page.getByRole("button", { name: /Create account/ }).click()
 
