@@ -1,4 +1,3 @@
-
 """add staff assignment to service requests
 
 Revision ID: 453e57708a54
@@ -18,38 +17,62 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
+def _inspector():
+    return sa.inspect(op.get_bind())
+
+
+def _has_column(table: str, column: str) -> bool:
+    return any(
+        item["name"] == column
+        for item in _inspector().get_columns(table)
+    )
+
+
+def _has_index(table: str, name: str) -> bool:
+    return any(
+        item["name"] == name
+        for item in _inspector().get_indexes(table)
+    )
+
+
+def _has_assignment_foreign_key() -> bool:
+    return any(
+        item.get("constrained_columns") == ["assigned_to"]
+        and item.get("referred_table") == "users"
+        and item.get("referred_columns") == ["id"]
+        for item in _inspector().get_foreign_keys("service_requests")
+    )
+
+
 def upgrade() -> None:
-    op.add_column(
-        "service_requests",
-        sa.Column("assigned_to", sa.Uuid(), nullable=True),
-    )
+    if not _has_column("service_requests", "assigned_to"):
+        op.add_column(
+            "service_requests",
+            sa.Column("assigned_to", sa.Uuid(), nullable=True),
+        )
 
-    op.create_index(
+    if not _has_index(
+        "service_requests",
         "ix_service_requests_assigned_to",
-        "service_requests",
-        ["assigned_to"],
-        unique=False,
-    )
+    ):
+        op.create_index(
+            "ix_service_requests_assigned_to",
+            "service_requests",
+            ["assigned_to"],
+            unique=False,
+        )
 
-    op.create_foreign_key(
-        "fk_service_requests_assigned_to_users",
-        "service_requests",
-        "users",
-        ["assigned_to"],
-        ["id"],
-    )
+    if not _has_assignment_foreign_key():
+        op.create_foreign_key(
+            "fk_service_requests_assigned_to_users",
+            "service_requests",
+            "users",
+            ["assigned_to"],
+            ["id"],
+        )
 
 
 def downgrade() -> None:
-    op.drop_constraint(
-        "fk_service_requests_assigned_to_users",
-        "service_requests",
-        type_="foreignkey",
-    )
-
-    op.drop_index(
-        "ix_service_requests_assigned_to",
-        table_name="service_requests",
-    )
-
-    op.drop_column("service_requests", "assigned_to")
+    # Bootstrap-aware schema may predate Alembic. Preserve existing data and
+    # columns rather than guessing which objects this revision created.
+    pass

@@ -79,27 +79,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    bind = op.get_bind()
-    inspector = sa.inspect(bind)
-
-    if "audit_logs" not in inspector.get_table_names():
-        return
-
-    existing_indexes = {
-        index["name"]
-        for index in inspector.get_indexes("audit_logs")
-    }
-
-    indexes = [
-        "ix_audit_logs_created_at",
-        "ix_audit_logs_email",
-        "ix_audit_logs_action",
-        "ix_audit_logs_target_user_id",
-        "ix_audit_logs_actor_id",
-    ]
-
-    for index_name in indexes:
-        if index_name in existing_indexes:
-            op.drop_index(index_name, table_name="audit_logs")
-
-    op.drop_table("audit_logs")
+    # Bootstrap-aware schema may predate Alembic. Preserve existing data and
+    # columns rather than guessing which objects this revision created.
+    pass
