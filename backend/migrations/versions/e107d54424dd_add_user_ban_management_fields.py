@@ -39,13 +39,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_constraint(
-        "fk_users_banned_by_users",
-        "users",
-        type_="foreignkey",
-    )
-
-    op.drop_column("users", "banned_by")
-    op.drop_column("users", "banned_at")
-    op.drop_column("users", "ban_reason")
-    op.drop_column("users", "is_banned")
+    # Bootstrap-aware schema may predate Alembic. Preserve existing data and
+    # columns rather than guessing which objects this revision created.
+    pass
