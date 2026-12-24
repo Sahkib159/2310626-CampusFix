@@ -73,21 +73,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    if _has_assignment_foreign_key():
-        op.drop_constraint(
-            "fk_service_requests_assigned_to_users",
-            "service_requests",
-            type_="foreignkey",
-        )
-
-    if _has_index(
-        "service_requests",
-        "ix_service_requests_assigned_to",
-    ):
-        op.drop_index(
-            "ix_service_requests_assigned_to",
-            table_name="service_requests",
-        )
-
-    if _has_column("service_requests", "assigned_to"):
-        op.drop_column("service_requests", "assigned_to")
+    # Bootstrap-aware schema may predate Alembic. Preserve existing data and
+    # columns rather than guessing which objects this revision created.
+    pass
