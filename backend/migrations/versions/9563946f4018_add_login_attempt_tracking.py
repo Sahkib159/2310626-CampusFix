@@ -66,7 +66,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_table("login_attempts")
+    # Bootstrap-aware schema may predate Alembic. Preserve existing data and
+    # columns rather than guessing which objects this revision created.
+    pass
 
 
 def context_is_offline() -> bool:
